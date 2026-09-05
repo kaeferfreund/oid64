@@ -1,31 +1,69 @@
 {
   "name": "oid64",
-  "version": "5.2.1",
-  "main": "./encoder.js",
-  "type": "module",
-  "description": "ES6 compatible. The fastest way to convert ids, UUID, MongoDB ObjectId into shorter, URL-friendly base64 and vice versa.",
+  "version": "6.0.0",
+  "description": "Fast, strict, URL-safe base64 for MongoDB ObjectIds, UUIDs, integers and bigints. Zero dependencies, ESM, TypeScript.",
   "keywords": [
     "uuid",
     "objectid",
     "base64",
-    "uri",
-    "url",
+    "base64url",
+    "url-safe",
     "encode",
-    "encrypt",
+    "decode",
     "shorten",
-    "mongodb"
+    "mongodb",
+    "bigint"
   ],
-  "author": "Manuel Cargnel (original Author Maga D. Zandaqo)",
+  "author": "Manuel Cargnel (original author Maga D. Zandaqo)",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/kaeferfreund/objectid64.git"
+    "url": "git+https://github.com/kaeferfreund/oid64.git"
   },
-  "homepage": "https://github.com/kaeferfreund/objectid64#readme",
+  "homepage": "https://github.com/kaeferfreund/oid64#readme",
   "bugs": {
-    "url": "https://github.com/kaeferfreund/objectid64/issues"
+    "url": "https://github.com/kaeferfreund/oid64/issues"
   },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src",
+    "LICENSE",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "sideEffects": false,
   "engines": {
-    "node": ">=16.0.0"
+    "node": ">=20.0.0",
+    "bun": ">=1.0.0"
+  },
+  "packageManager": "bun@1.4.2",
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "format": "biome format --write .",
+    "test": "bun test",
+    "test:coverage": "bun test --coverage",
+    "bench": "bun run bench/index.ts",
+    "check": "bun run lint && bun run typecheck && bun test && bun run build",
+    "prepublishOnly": "bun run check"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.12",
+    "@types/bun": "^1.3.0",
+    "mitata": "^1.0.34",
+    "typescript": "^7.0.2"
   }
 }

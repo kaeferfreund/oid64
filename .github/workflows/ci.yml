@@ -1,17 +1,64 @@
-name: ci
-on: [push, pull_request]
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
-  test:
+  check:
+    name: Lint, typecheck, test, build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v1
-      - uses: denoland/setup-deno@main
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
         with:
-          deno-version: 1.25.0
-      - name: format
-        run: deno fmt --check
-      - name: lint
-        run: deno lint
-      - name: test
-        run: deno test
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - run: bun run lint
+      - run: bun run typecheck
+      - run: bun test --coverage
+      - run: bun run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+          retention-days: 7
+
+  node-smoke:
+    name: Node ${{ matrix.node }} smoke test
+    needs: check
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22, 24]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Import the built package in Node and round-trip an ObjectId
+        run: |
+          node --input-type=module -e '
+            import assert from "node:assert/strict";
+            import { oid64, Oid64Error } from "./dist/index.js";
+            const hex = "581653766c5dbc10f0aceb55";
+            const enc = oid64.fromObjectId(hex);
+            assert.equal(enc, "WBZTdmxdvBDwrOtV");
+            assert.equal(oid64.toObjectId(enc), hex);
+            assert.equal(enc, Buffer.from(hex, "hex").toString("base64url"));
+            assert.throws(() => oid64.toObjectId("nope"), Oid64Error);
+            console.log("ok on", process.version);
+          '

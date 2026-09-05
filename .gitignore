@@ -1,2 +1,7 @@
-.vscode
-npm
+node_modules/
+dist/
+coverage/
+.vscode/
+.idea/
+.DS_Store
+*.log
