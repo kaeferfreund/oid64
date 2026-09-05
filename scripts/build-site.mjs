@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { renderConverters } from "../site/render.ts";
 
@@ -28,5 +28,6 @@ await writeFile(
   html.replaceAll("__VERSION__", version).replace("__CONVERTERS__", renderConverters()),
 );
 await copyFile(new URL("site/style.css", root), new URL("style.css", output));
+await cp(new URL("site/assets/", root), new URL("assets/", output), { recursive: true });
 await writeFile(new URL(".nojekyll", output), "");
 console.log(`Built oid64 ${version} playground in _site/`);

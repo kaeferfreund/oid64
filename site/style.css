@@ -71,14 +71,11 @@ button:active:not(:disabled) {
   border-bottom: 1px solid var(--line);
 }
 .wordmark {
-  font-family: var(--mono);
-  font-size: 29px;
-  font-weight: 700;
-  letter-spacing: -2px;
+  flex-shrink: 0;
   text-decoration: none;
 }
-.wordmark span {
-  color: var(--accent);
+.wordmark img {
+  display: block;
 }
 .header-caption {
   color: var(--muted);

@@ -1,4 +1,9 @@
-# oid64
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/kaeferfreund/oid64/master/site/assets/logo-dark.svg">
+    <img src="https://raw.githubusercontent.com/kaeferfreund/oid64/master/site/assets/logo.svg" alt="oid64" width="200" height="80">
+  </picture>
+</h1>
 
 **Shorten MongoDB ObjectIds and UUIDs into URL-safe base64 strings, and decode them back. Fast, strict, zero dependencies, TypeScript.**
 
@@ -6,6 +11,12 @@
 [![CI](https://github.com/kaeferfreund/oid64/actions/workflows/ci.yml/badge.svg)](https://github.com/kaeferfreund/oid64/actions/workflows/ci.yml)
 [![license](https://img.shields.io/npm/l/oid64.svg)](./LICENSE)
 [![bundle size](https://img.shields.io/bundlephobia/minzip/oid64)](https://bundlephobia.com/package/oid64)
+
+### [Open the interactive playground →](https://kaeferfreund.github.io/oid64/)
+
+Try ObjectIds, UUIDs, integers and BigInts in both directions. Edit either side to convert instantly, entirely in your browser.
+
+[![oid64 playground with editable ObjectId and UUID values, encoded results, and copy buttons](https://raw.githubusercontent.com/kaeferfreund/oid64/master/docs/assets/playground.png)](https://kaeferfreund.github.io/oid64/)
 
 ```
 ObjectId  581653766c5dbc10f0aceb55              ->  WBZTdmxdvBDwrOtV        (24 -> 16 chars)

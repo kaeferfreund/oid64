@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <title>oid64</title>
+  <rect width="32" height="32" rx="6" fill="#256346"/>
+  <text x="16" y="24" fill="#f7f8f7" font-family="SFMono-Regular, Consolas, 'Liberation Mono', monospace" font-size="24" font-weight="700" letter-spacing="-2" text-anchor="middle">64</text>
+</svg>
