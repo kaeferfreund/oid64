@@ -40,6 +40,8 @@ npm install oid64@^6.1.0
 
 ## Quick start
 
+Try all four formats in both directions in the [interactive playground](https://kaeferfreund.github.io/oid64/). Conversion runs entirely in your browser.
+
 ```ts
 import { oid64 } from "oid64";
 
@@ -171,7 +173,7 @@ bun run bench:bun    # Bun
 bun run bench:memory # Node import cost and retained memory per encoder
 ```
 
-`bun run bench` defaults to Node. The benchmark prints CPU, runtime, latency distributions and estimates of allocation/GC overhead. It compares equivalent operations against a [pinned 5.2.1 snapshot](./bench/fixtures/README.md), and ObjectId hex encoding against native `Buffer`. All inputs are valid; native Buffer and 5.x do not provide the current strict validation contract. Integer comparisons with 5.x stay below `2^31`.
+`bun run bench` defaults to Node. The benchmark prints CPU, runtime, latency distributions and estimates of allocation/GC overhead. It compares equivalent operations across [pinned 5.2.1 and 6.0.0 snapshots](./bench/fixtures/README.md) and 6.1.0, and ObjectId hex encoding against native `Buffer`. All inputs are valid; native Buffer and 5.x do not provide the current strict validation contract. Integer comparisons with 5.x stay below `2^31`.
 
 Corpus generation happens outside the timed region. The measurements include selecting the next input and dispatching the conversion, and represent warmed-up throughput. Run on an idle machine; results depend on CPU, runtime and GC. Constructor and [memory measurements](./bench/memory.ts) cover costs that throughput alone misses. No benchmark runs as a timing gate in CI.
 
@@ -208,6 +210,16 @@ bun run bench:node # Node benchmarks
 CI uses the Bun version in `packageManager` and Node 24. Package checks install a temporary npm archive, exercise ESM and `require()`, and compile a TypeScript consumer without Bun ambient types. Run `bun run build && bun run test:package` to repeat that check alone.
 
 Releases are published to npm with provenance when a version-matching `v*.*.*` tag is pushed. The release workflow runs the full check once before publishing. Local `npm publish` runs the same check through `prepublishOnly`.
+
+### GitHub Pages playground
+
+`bun run build:site` bundles the current library source and the static playground
+into `_site/`. Preview it with `python3 -m http.server 4173 --directory _site`.
+No framework, external scripts, analytics, or runtime dependencies are used.
+
+The GitHub Pages workflow builds and deploys changes on `master`. The repository's
+**Settings → Pages → Source** must be set to **GitHub Actions** once. The site
+uses relative asset paths so it works at `/oid64/` as well as a local server root.
 
 ## Credits
 

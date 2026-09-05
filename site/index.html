@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="Convert MongoDB ObjectIds, UUIDs, integers and BigInts to short, URL-safe oid64 strings and back. An interactive, local-only playground." />
+    <title>oid64 playground | Short IDs, both ways</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#converters">Skip to converters</a>
+    <header class="site-header shell">
+      <a class="wordmark" href="./" aria-label="oid64 home">oid<span>64</span></a>
+      <span class="header-caption">playground</span>
+      <nav aria-label="Project links">
+        <a href="https://github.com/kaeferfreund/oid64#readme">Docs</a>
+        <a href="https://github.com/kaeferfreund/oid64">GitHub <span aria-hidden="true">↗</span></a>
+      </nav>
+    </header>
+    <main class="shell">
+      <div class="intro">
+        <p class="eyebrow">A smaller way to share an ID</p>
+        <h1>Short IDs. <span>Both ways.</span></h1>
+        <p class="lead">Turn IDs into compact, URL-safe strings. Edit either side to convert instantly, right in your browser.</p>
+      </div>
+      <nav class="type-nav" aria-label="Converters">
+        <a href="#objectid">ObjectId <span>24 → 16</span></a>
+        <a href="#uuid">UUID <span>36 → 22</span></a>
+        <a href="#integer">Integer</a>
+        <a href="#bigint">BigInt</a>
+      </nav>
+      <div id="converters">
+        __CONVERTERS__
+      </div>
+      <noscript><p class="notice">Enable JavaScript to use these converters. Your values are processed in your browser.</p></noscript>
+      <section class="format-note" aria-labelledby="format-title">
+        <h2 id="format-title">The format matters.</h2>
+        <div>
+          <p>ObjectIds use standard base64url. UUIDs preserve the oid64 final-byte layout and need an oid64-compatible decoder.</p>
+          <p>Integers use numeric base 64. Every converter uses <code>A-Z a-z 0-9 - _</code>, with no padding.</p>
+          <a href="https://github.com/kaeferfreund/oid64#format">Read the format reference <span aria-hidden="true">↗</span></a>
+        </div>
+      </section>
+    </main>
+    <footer class="site-footer shell">
+      <p>Runs locally in your browser. Values are never uploaded.</p>
+      <a href="https://www.npmjs.com/package/oid64/v/__VERSION__">oid64 __VERSION__</a>
+      <a href="https://github.com/kaeferfreund/oid64/blob/master/LICENSE">MIT license</a>
+    </footer>
+    <div class="sr-only" id="copy-status" role="status" aria-live="polite"></div>
+  </body>
+</html>
