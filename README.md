@@ -27,6 +27,8 @@ bigint    27261671373252370877777767253n        ->  WBZTdmxdvBDwrOtV
 
 Use it for shorter URLs, share links, QR codes, slugs, cache keys and log lines. The default alphabet is `A-Z a-z 0-9 - _`, without padding, suitable for URL paths and query values. ObjectIds use standard [base64url](https://datatracker.ietf.org/doc/html/rfc4648#section-5). UUIDs retain the oid64 5.x final-byte layout; see [Format](#format) before integrating another codec.
 
+**Useful for QR codes.** A QR code containing a link stores the entire URL, so shortening its ID saves 8 characters per ObjectId or 14 per dashed UUID. When encoded in QR byte mode, those are also 8 or 14 fewer bytes. This can let the URL fit into a smaller QR version with fewer modules (the small squares). At the same printed size, fewer modules means larger squares, which can help scanning on small labels or screens. The benefit depends on the full URL, encoding mode and error-correction level: [QR capacity changes in steps](https://www.qrcode.com/en/about/version.html), so a shorter URL does not always produce a smaller symbol. Numeric or uppercase-only payloads may already use more compact QR modes; fewer text characters alone do not guarantee fewer encoded bits.
+
 ## Why oid64
 
 - **Every input is validated.** Wrong length, wrong type, characters outside the alphabet, uppercase vs lowercase, out-of-range numbers: all of it either decodes correctly or throws an `Oid64Error`. Nothing ever returns `"undefined"`, `NaN` or garbage bytes.
