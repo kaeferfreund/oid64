@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { bench, group, run, summary } from "mitata";
 import { Encoder, oid64 } from "../src/index.ts";
+import { Encoder as Encoder600, oid64 as oid64v600 } from "./fixtures/oid64-6.0.0.ts";
 
 type Legacy = Pick<
   Encoder,
@@ -41,6 +42,17 @@ const inputs = Array.from({ length: 1024 }, () => {
   assert.equal(encoded, Buffer.from(bytes).toString("base64url"));
   assert.equal(legacy.fromUUID(uuid), uuidEncoded);
   assert.equal(legacy.toUUID(uuidEncoded), uuid);
+  // Check the 6.0.0 reference against the corpus before timing any conversions.
+  assert.equal(oid64v600.fromObjectId(hex), encoded);
+  assert.equal(oid64v600.toObjectId(encoded), hex);
+  assert.equal(oid64v600.fromBinObjectId(bytes), encoded);
+  assert.deepEqual(oid64v600.toBinObjectId(encoded), bytes);
+  assert.equal(oid64v600.fromUUID(uuid), uuidEncoded);
+  assert.equal(oid64v600.toUUID(uuidEncoded), uuid);
+  assert.equal(oid64v600.fromBinUUID(uuidBytes), uuidEncoded);
+  assert.deepEqual(oid64v600.toBinUUID(uuidEncoded), uuidBytes);
+  assert.equal(oid64v600.fromInt(integer), intEncoded);
+  assert.equal(oid64v600.toInt(intEncoded), integer);
   return {
     hex,
     bytes,
@@ -63,7 +75,8 @@ function compare(name: string, convert: (encoder: Legacy, input: Input) => unkno
   summary(() =>
     group(name, () => {
       sample("5.2.1", (input) => convert(legacy, input));
-      sample("current", (input) => convert(oid64, input));
+      sample("6.0.0", (input) => convert(oid64v600, input));
+      sample("6.1.0", (input) => convert(oid64, input));
     }),
   );
 }
@@ -81,7 +94,7 @@ compare("number: decode below 2^31", (e, i) => e.toInt(i.intEncoded));
 
 summary(() =>
   group("ObjectId: hex -> encoded, native baseline (no strict validation)", () => {
-    sample("current", (i) => oid64.fromObjectId(i.hex));
+    sample("6.1.0", (i) => oid64.fromObjectId(i.hex));
     sample("Buffer", (i) => Buffer.from(i.hex, "hex").toString("base64url"));
   }),
 );
@@ -106,7 +119,8 @@ group("Safe integers and bigints", () => {
 summary(() =>
   group("Default encoder construction", () => {
     bench("5.2.1", () => new legacyModule.Encoder());
-    bench("current", () => new Encoder());
+    bench("6.0.0", () => new Encoder600());
+    bench("6.1.0", () => new Encoder());
   }),
 );
 

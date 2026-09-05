@@ -1,0 +1,16 @@
+$ bun run build && node --expose-gc bench/memory.ts
+$ rm -rf dist && tsc -p tsconfig.build.json
+Node v24.20.0; linux/arm64
+{ importMs: 2.5653739999999914, importHeapBytes: 650840 }
+{
+  label: 'shared default alphabet',
+  instances: 1024,
+  microsecondsPerInstance: 1.22035839843751,
+  heapBytesPerInstance: 72.2421875
+}
+{
+  label: 'uncached custom alphabet',
+  instances: 1024,
+  microsecondsPerInstance: 347.1569765625,
+  heapBytesPerInstance: 131384.84375
+}
