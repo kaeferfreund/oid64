@@ -630,3 +630,74 @@ describe("Oid64Error", () => {
     );
   });
 });
+
+describe("runtime guarantees", () => {
+  test("JavaScript cannot change the alphabet or reach internal tables", () => {
+    const encoder = new Encoder();
+    expect(Reflect.set(encoder, "base", DEFAULT_BASE.split("").reverse().join(""))).toBe(false);
+    expect(() => Object.defineProperty(encoder, "base", { value: "changed" })).toThrow(TypeError);
+    expect(Object.keys(encoder)).toEqual(["base"]);
+    // Ordinary properties with the old internal names cannot affect private state.
+    Object.assign(encoder, { pairs: [], rev: new Int8Array(128) });
+    expect(encoder.fromObjectId(objectIds[0]![0])).toBe(objectIds[0]![1]);
+    expect(encoder.toInt(encoder.fromInt(63))).toBe(63);
+    expect(new Encoder().toObjectId(objectIds[0]![1])).toBe(objectIds[0]![0]);
+  });
+
+  test("formatting errors never invokes properties or coercion on invalid objects", () => {
+    const hostile = {
+      get constructor(): never {
+        throw new Error("constructor accessed");
+      },
+      [Symbol.toPrimitive](): never {
+        throw new Error("coercion invoked");
+      },
+    };
+    for (const value of [Object.create(null), hostile]) {
+      expect(() => oid64.fromInt(value as number)).toThrow(Oid64Error);
+      expect(() => oid64.fromBigInt(value as bigint)).toThrow(Oid64Error);
+      expect(() => oid64.fromObjectId(value as string)).toThrow(Oid64Error);
+      expect(() => oid64.fromBinObjectId(value as Uint8Array)).toThrow(Oid64Error);
+      expect(() => new Encoder(value as string)).toThrow(Oid64Error);
+    }
+  });
+
+  test("binary decode errors leave the entire caller buffer unchanged", () => {
+    for (const [encoded, decode, size] of [
+      [objectIds[0]![1], oid64.toBinObjectId.bind(oid64), 12],
+      [uuids[0]![1], oid64.toBinUUID.bind(oid64), 16],
+    ] as const) {
+      // Use a nonzero byteOffset and protect both sides of the target region.
+      const backing = new Uint8Array(size + 10).fill(77);
+      const out = backing.subarray(3, size + 6);
+      for (let i = 0; i < encoded.length; i++) {
+        for (const char of ["!", "é", "中", "\ud800"]) {
+          expect(() => decode(encoded.slice(0, i) + char + encoded.slice(i + 1), out)).toThrow(
+            Oid64Error,
+          );
+          expect(backing).toEqual(new Uint8Array(size + 10).fill(77));
+        }
+      }
+      expect(() => decode(encoded.slice(1), out)).toThrow(Oid64Error);
+      expect(backing).toEqual(new Uint8Array(size + 10).fill(77));
+      const expected = decode(encoded);
+      expect(decode(encoded, out)).toBe(out);
+      expect<Uint8Array>(out.subarray(0, size)).toEqual(expected);
+      expect(backing.subarray(0, 3)).toEqual(new Uint8Array(3).fill(77));
+      expect(backing.subarray(size + 3)).toEqual(new Uint8Array(7).fill(77));
+    }
+    const out = new Uint8Array(20).fill(77);
+    expect(() => oid64.toBinUUID(`${uuids[0]![1].slice(0, 20)}E_`, out)).toThrow(Oid64Error);
+    expect(out).toEqual(new Uint8Array(20).fill(77));
+  });
+
+  test("UUID legacy final byte layout is explicit for every possible byte", () => {
+    for (let last = 0; last < 256; last++) {
+      const bytes = new Uint8Array(16);
+      bytes[15] = last;
+      const encoded = "A".repeat(20) + DEFAULT_BASE[last >> 6]! + DEFAULT_BASE[last & 63];
+      expect(oid64.fromBinUUID(bytes)).toBe(encoded);
+      expect(oid64.toBinUUID(encoded)).toEqual(bytes);
+    }
+  });
+});

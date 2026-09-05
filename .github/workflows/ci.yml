@@ -14,51 +14,15 @@ permissions:
 
 jobs:
   check:
-    name: Lint, typecheck, test, build
+    name: Lint, typecheck, test, build, installed package
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
-      - run: bun install --frozen-lockfile
-      - run: bun run lint
-      - run: bun run typecheck
-      - run: bun test --coverage
-      - run: bun run build
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dist
-          path: dist
-          retention-days: 7
-
-  node-smoke:
-    name: Node ${{ matrix.node }} smoke test
-    needs: check
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        node: [24]
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
-        with:
-          name: dist
-          path: dist
+          bun-version-file: package.json
       - uses: actions/setup-node@v5
         with:
-          node-version: ${{ matrix.node }}
-      - name: Import the built package in Node and round-trip an ObjectId
-        run: |
-          node --input-type=module -e '
-            import assert from "node:assert/strict";
-            import { oid64, Oid64Error } from "./dist/index.js";
-            const hex = "581653766c5dbc10f0aceb55";
-            const enc = oid64.fromObjectId(hex);
-            assert.equal(enc, "WBZTdmxdvBDwrOtV");
-            assert.equal(oid64.toObjectId(enc), hex);
-            assert.equal(enc, Buffer.from(hex, "hex").toString("base64url"));
-            assert.throws(() => oid64.toObjectId("nope"), Oid64Error);
-            console.log("ok on", process.version);
-          '
+          node-version: 24
+      - run: bun install --frozen-lockfile
+      - run: bun run check

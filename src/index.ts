@@ -3,7 +3,7 @@
  *
  * Every method validates its input completely and throws {@link Oid64Error}
  * instead of ever returning garbage. Hot paths use flat typed-array lookup
- * tables and no per-call allocations beyond the result.
+ * tables to keep validation and conversion overhead low.
  */
 
 /** URL-safe base64 alphabet (RFC 4648 §5). */
@@ -99,7 +99,6 @@ function encodeSmallPadded(base: string, n: number): string {
 
 function typeName(value: unknown): string {
   if (value === null) return "null";
-  if (typeof value === "object") return (value as object).constructor?.name ?? "object";
   return typeof value;
 }
 
@@ -133,6 +132,32 @@ function invalidChars(what: string): Oid64Error {
   return new Oid64Error(`${what} contains characters outside the alphabet`);
 }
 
+interface Tables {
+  readonly pairs: readonly string[];
+  readonly rev: Int8Array;
+}
+
+let defaultTables: Tables | undefined;
+
+function createTables(base: string): Tables {
+  const rev = new Int8Array(128).fill(-1);
+  for (let i = 0; i < 64; i++) {
+    const c = base.charCodeAt(i);
+    if (c > 127) {
+      throw new Oid64Error(
+        `alphabet must be ASCII, found U+${c.toString(16).toUpperCase()} at index ${i}`,
+      );
+    }
+    if (rev[c] !== -1) {
+      throw new Oid64Error(`alphabet must not repeat characters, found "${base[i]}" twice`);
+    }
+    rev[c] = i;
+  }
+  const pairs = new Array<string>(4096);
+  for (let i = 0; i < 4096; i++) pairs[i] = base[i >> 6]! + base[i & 63];
+  return { pairs, rev };
+}
+
 // ---------------------------------------------------------------------------
 // Encoder
 // ---------------------------------------------------------------------------
@@ -146,10 +171,10 @@ export class Encoder {
   readonly base: string;
 
   /** 12-bit value -> two alphabet characters. */
-  private readonly pairs: string[];
+  readonly #pairs: readonly string[];
 
   /** ASCII code -> 6-bit value, -1 for characters outside the alphabet. */
-  private readonly rev: Int8Array;
+  readonly #rev: Int8Array;
 
   /**
    * @param base 64 unique ASCII characters. Defaults to the URL-safe base64 alphabet.
@@ -160,25 +185,18 @@ export class Encoder {
     if (base.length !== 64) {
       throw new Oid64Error(`alphabet must contain exactly 64 characters, received ${base.length}`);
     }
-    const rev = new Int8Array(128).fill(-1);
-    for (let i = 0; i < 64; i++) {
-      const c = base.charCodeAt(i);
-      if (c > 127) {
-        throw new Oid64Error(
-          `alphabet must be ASCII, found U+${c.toString(16).toUpperCase()} at index ${i}`,
-        );
-      }
-      if (rev[c] !== -1) {
-        throw new Oid64Error(`alphabet must not repeat characters, found "${base[i]}" twice`);
-      }
-      rev[c] = i;
+    // Only the default alphabet is cached; custom alphabets cannot grow a global cache.
+    let tables: Tables;
+    if (base === DEFAULT_BASE) {
+      defaultTables ??= createTables(base);
+      tables = defaultTables;
+    } else {
+      tables = createTables(base);
     }
-    const pairs = new Array<string>(4096);
-    for (let i = 0; i < 4096; i++) pairs[i] = base[i >> 6]! + base[i & 63];
-
     this.base = base;
-    this.pairs = pairs;
-    this.rev = rev;
+    Object.defineProperty(this, "base", { writable: false, configurable: false });
+    this.#pairs = tables.pairs;
+    this.#rev = tables.rev;
   }
 
   // ----- ObjectId ----------------------------------------------------------
@@ -192,7 +210,7 @@ export class Encoder {
     if (hex.length !== 24) {
       throw new Oid64Error(`ObjectId must be 24 hex characters, received ${hex.length}`);
     }
-    const p = this.pairs;
+    const p = this.#pairs;
     const v0 = (hexAt(hex, 0) << 8) | (hexAt(hex, 1) << 4) | hexAt(hex, 2);
     const v1 = (hexAt(hex, 3) << 8) | (hexAt(hex, 4) << 4) | hexAt(hex, 5);
     const v2 = (hexAt(hex, 6) << 8) | (hexAt(hex, 7) << 4) | hexAt(hex, 8);
@@ -214,7 +232,7 @@ export class Encoder {
     if (id.length !== 16) {
       throw new Oid64Error(`encoded ObjectId must be 16 characters, received ${id.length}`);
     }
-    const r = this.rev;
+    const r = this.#rev;
     const v0 = (b64At(r, id, 0) << 6) | b64At(r, id, 1);
     const v1 = (b64At(r, id, 2) << 6) | b64At(r, id, 3);
     const v2 = (b64At(r, id, 4) << 6) | b64At(r, id, 5);
@@ -233,7 +251,7 @@ export class Encoder {
    */
   fromBinObjectId(bytes: Uint8Array): string {
     assertBytes(bytes, "ObjectId", 12);
-    const p = this.pairs;
+    const p = this.#pairs;
     return (
       p[(bytes[0]! << 4) | (bytes[1]! >> 4)]! +
       p[((bytes[1]! & 15) << 8) | bytes[2]!] +
@@ -248,6 +266,7 @@ export class Encoder {
 
   /**
    * Decodes a 16-character string into 12 raw ObjectId bytes.
+   * Leaves a supplied buffer unchanged on invalid input. Bytes after the result are untouched.
    * @param out optional target buffer (at least 12 bytes); a new one is allocated otherwise
    * @throws {Oid64Error} on invalid input or an unsuitable `out` buffer
    */
@@ -256,21 +275,37 @@ export class Encoder {
     if (id.length !== 16) {
       throw new Oid64Error(`encoded ObjectId must be 16 characters, received ${id.length}`);
     }
+    if (out !== undefined) assertOut(out, 12);
+    const r = this.#rev;
+    // Keep fixed-size groups inline; validate before any caller-buffer writes.
+    const v0 =
+      (b64At(r, id, 0) << 18) | (b64At(r, id, 1) << 12) | (b64At(r, id, 2) << 6) | b64At(r, id, 3);
+    const v1 =
+      (b64At(r, id, 4) << 18) | (b64At(r, id, 5) << 12) | (b64At(r, id, 6) << 6) | b64At(r, id, 7);
+    const v2 =
+      (b64At(r, id, 8) << 18) |
+      (b64At(r, id, 9) << 12) |
+      (b64At(r, id, 10) << 6) |
+      b64At(r, id, 11);
+    const v3 =
+      (b64At(r, id, 12) << 18) |
+      (b64At(r, id, 13) << 12) |
+      (b64At(r, id, 14) << 6) |
+      b64At(r, id, 15);
+    if ((v0 | v1 | v2 | v3) < 0) throw invalidChars("encoded ObjectId");
     if (out === undefined) out = new Uint8Array(12);
-    else assertOut(out, 12);
-    const r = this.rev;
-    let bad = 0;
-    for (let i = 0, j = 0; i < 12; i += 3, j += 4) {
-      const a = b64At(r, id, j);
-      const b = b64At(r, id, j + 1);
-      const c = b64At(r, id, j + 2);
-      const d = b64At(r, id, j + 3);
-      bad |= a | b | c | d;
-      out[i] = (a << 2) | (b >> 4);
-      out[i + 1] = ((b & 15) << 4) | (c >> 2);
-      out[i + 2] = ((c & 3) << 6) | d;
-    }
-    if (bad < 0) throw invalidChars("encoded ObjectId");
+    out[0] = v0 >> 16;
+    out[1] = v0 >> 8;
+    out[2] = v0;
+    out[3] = v1 >> 16;
+    out[4] = v1 >> 8;
+    out[5] = v1;
+    out[6] = v2 >> 16;
+    out[7] = v2 >> 8;
+    out[8] = v2;
+    out[9] = v3 >> 16;
+    out[10] = v3 >> 8;
+    out[11] = v3;
     return out;
   }
 
@@ -301,7 +336,7 @@ export class Encoder {
         `UUID must be 36 (dashed) or 32 (raw hex) characters, received ${uuid.length}`,
       );
     }
-    const p = this.pairs;
+    const p = this.#pairs;
     let out = "";
     let bad = 0;
     for (let n = 0; n < 30; n += 3) {
@@ -326,7 +361,7 @@ export class Encoder {
     if (id.length !== 22) {
       throw new Oid64Error(`encoded UUID must be 22 characters, received ${id.length}`);
     }
-    const r = this.rev;
+    const r = this.#rev;
     const v0 = (b64At(r, id, 0) << 6) | b64At(r, id, 1);
     const v1 = (b64At(r, id, 2) << 6) | b64At(r, id, 3);
     const v2 = (b64At(r, id, 4) << 6) | b64At(r, id, 5);
@@ -371,7 +406,7 @@ export class Encoder {
    */
   fromBinUUID(bytes: Uint8Array): string {
     assertBytes(bytes, "UUID", 16);
-    const p = this.pairs;
+    const p = this.#pairs;
     let out = "";
     for (let i = 0; i < 15; i += 3) {
       out +=
@@ -383,6 +418,7 @@ export class Encoder {
 
   /**
    * Decodes a 22-character string into 16 raw UUID bytes.
+   * Leaves a supplied buffer unchanged on invalid input. Bytes after the result are untouched.
    * @param out optional target buffer (at least 16 bytes); a new one is allocated otherwise
    * @throws {Oid64Error} on invalid input, a non-canonical final pair, or an unsuitable `out` buffer
    */
@@ -391,23 +427,47 @@ export class Encoder {
     if (id.length !== 22) {
       throw new Oid64Error(`encoded UUID must be 22 characters, received ${id.length}`);
     }
-    if (out === undefined) out = new Uint8Array(16);
-    else assertOut(out, 16);
-    const r = this.rev;
-    let bad = 0;
-    for (let i = 0, j = 0; i < 15; i += 3, j += 4) {
-      const a = b64At(r, id, j);
-      const b = b64At(r, id, j + 1);
-      const c = b64At(r, id, j + 2);
-      const d = b64At(r, id, j + 3);
-      bad |= a | b | c | d;
-      out[i] = (a << 2) | (b >> 4);
-      out[i + 1] = ((b & 15) << 4) | (c >> 2);
-      out[i + 2] = ((c & 3) << 6) | d;
-    }
+    if (out !== undefined) assertOut(out, 16);
+    const r = this.#rev;
+    // Keep fixed-size groups inline; validate before any caller-buffer writes.
+    const v0 =
+      (b64At(r, id, 0) << 18) | (b64At(r, id, 1) << 12) | (b64At(r, id, 2) << 6) | b64At(r, id, 3);
+    const v1 =
+      (b64At(r, id, 4) << 18) | (b64At(r, id, 5) << 12) | (b64At(r, id, 6) << 6) | b64At(r, id, 7);
+    const v2 =
+      (b64At(r, id, 8) << 18) |
+      (b64At(r, id, 9) << 12) |
+      (b64At(r, id, 10) << 6) |
+      b64At(r, id, 11);
+    const v3 =
+      (b64At(r, id, 12) << 18) |
+      (b64At(r, id, 13) << 12) |
+      (b64At(r, id, 14) << 6) |
+      b64At(r, id, 15);
+    const v4 =
+      (b64At(r, id, 16) << 18) |
+      (b64At(r, id, 17) << 12) |
+      (b64At(r, id, 18) << 6) |
+      b64At(r, id, 19);
     const last = (b64At(r, id, 20) << 6) | b64At(r, id, 21);
-    if ((bad | last) < 0) throw invalidChars("encoded UUID");
+    if ((v0 | v1 | v2 | v3 | v4 | last) < 0) throw invalidChars("encoded UUID");
     if (last > 255) throw new Oid64Error("encoded UUID has a non-canonical final pair");
+    if (out === undefined) out = new Uint8Array(16);
+    out[0] = v0 >> 16;
+    out[1] = v0 >> 8;
+    out[2] = v0;
+    out[3] = v1 >> 16;
+    out[4] = v1 >> 8;
+    out[5] = v1;
+    out[6] = v2 >> 16;
+    out[7] = v2 >> 8;
+    out[8] = v2;
+    out[9] = v3 >> 16;
+    out[10] = v3 >> 8;
+    out[11] = v3;
+    out[12] = v4 >> 16;
+    out[13] = v4 >> 8;
+    out[14] = v4;
     out[15] = last;
     return out;
   }
@@ -422,7 +482,7 @@ export class Encoder {
   fromInt(n: number): string {
     if (typeof n !== "number" || !Number.isSafeInteger(n) || n < 0) {
       throw new Oid64Error(
-        `integer must be a safe integer between 0 and ${Number.MAX_SAFE_INTEGER}, received ${String(n)}`,
+        `integer must be a safe integer between 0 and ${Number.MAX_SAFE_INTEGER}, received ${typeof n === "number" ? n : typeName(n)}`,
       );
     }
     const base = this.base;
@@ -443,7 +503,7 @@ export class Encoder {
     if (len === 0 || len > 9) {
       throw new Oid64Error(`encoded integer must be 1 to 9 characters, received ${len}`);
     }
-    const r = this.rev;
+    const r = this.#rev;
     let n = 0;
     let bad = 0;
     for (let i = 0; i < len; i++) {
@@ -486,7 +546,7 @@ export class Encoder {
     assertString(id, "encoded bigint");
     const len = id.length;
     if (len === 0) throw new Oid64Error("encoded bigint must not be empty");
-    const r = this.rev;
+    const r = this.#rev;
     let bad = 0;
     let i = 0;
     let n = 0n;

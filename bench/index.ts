@@ -1,49 +1,113 @@
+import assert from "node:assert/strict";
 import { bench, group, run, summary } from "mitata";
-import { oid64 } from "../src/index.ts";
+import { Encoder, oid64 } from "../src/index.ts";
 
-const objectIdHex = "581653766c5dbc10f0aceb55";
-const objectIdEnc = oid64.fromObjectId(objectIdHex);
-const objectIdBin = oid64.toBinObjectId(objectIdEnc);
-const uuid = "6d2bb408-3176-42d3-b473-3d251f19569f";
-const uuidEnc = oid64.fromUUID(uuid);
-const uuidBin = oid64.toBinUUID(uuidEnc);
-const int = 6083061;
-const intEnc = oid64.fromInt(int);
-const big = 27261671373252370877777767253n;
-const bigEnc = oid64.fromBigInt(big);
-const scratch12 = new Uint8Array(12);
-const scratch16 = new Uint8Array(16);
+type Legacy = Pick<
+  Encoder,
+  | "fromObjectId"
+  | "toObjectId"
+  | "fromBinObjectId"
+  | "toBinObjectId"
+  | "fromUUID"
+  | "toUUID"
+  | "fromBinUUID"
+  | "toBinUUID"
+  | "fromInt"
+  | "toInt"
+>;
+const legacyModule: { Encoder: new () => Legacy } = await import(
+  new URL("./fixtures/oid64-5.2.1.js", import.meta.url).href
+);
+const legacy = new legacyModule.Encoder();
 
-summary(() => {
-  group("ObjectId", () => {
-    bench("fromObjectId (hex -> b64)", () => oid64.fromObjectId(objectIdHex));
-    bench("toObjectId (b64 -> hex)", () => oid64.toObjectId(objectIdEnc));
-    bench("fromBinObjectId (bytes -> b64)", () => oid64.fromBinObjectId(objectIdBin));
-    bench("toBinObjectId (b64 -> bytes)", () => oid64.toBinObjectId(objectIdEnc));
-    bench("toBinObjectId (b64 -> reused buffer)", () =>
-      oid64.toBinObjectId(objectIdEnc, scratch12),
-    );
-    bench("Buffer.from(hex).toString('base64url') [node baseline]", () =>
-      Buffer.from(objectIdHex, "hex").toString("base64url"),
-    );
-  });
-
-  group("UUID", () => {
-    bench("fromUUID (dashed -> b64)", () => oid64.fromUUID(uuid));
-    bench("toUUID (b64 -> dashed)", () => oid64.toUUID(uuidEnc));
-    bench("fromBinUUID (bytes -> b64)", () => oid64.fromBinUUID(uuidBin));
-    bench("toBinUUID (b64 -> bytes)", () => oid64.toBinUUID(uuidEnc));
-    bench("toBinUUID (b64 -> reused buffer)", () => oid64.toBinUUID(uuidEnc, scratch16));
-  });
-
-  group("number / bigint", () => {
-    bench("fromInt", () => oid64.fromInt(int));
-    bench("toInt", () => oid64.toInt(intEnc));
-    bench("fromInt (2^52)", () => oid64.fromInt(2 ** 52));
-    bench("toInt (9 chars)", () => oid64.toInt("f________"));
-    bench("fromBigInt (96 bit)", () => oid64.fromBigInt(big));
-    bench("toBigInt (96 bit)", () => oid64.toBigInt(bigEnc));
-  });
+// Fixed seed, changing inputs. Generate outside the timed region; every run uses the same corpus.
+let seed = 0x64;
+const next = (): number => {
+  seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+  return seed;
+};
+const inputs = Array.from({ length: 1024 }, () => {
+  const uuidBytes = Uint8Array.from({ length: 16 }, () => next() >>> 24);
+  const bytes = uuidBytes.slice(0, 12);
+  const hex = Buffer.from(bytes).toString("hex");
+  const h = Buffer.from(uuidBytes).toString("hex");
+  const uuid = `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  const encoded = oid64.fromObjectId(hex);
+  const uuidEncoded = oid64.fromUUID(uuid);
+  const integer = next() & 0x7fffffff; // 5.x is only correct below 2^31.
+  const intEncoded = oid64.fromInt(integer);
+  const big = BigInt(`0x${hex}`);
+  assert.equal(legacy.fromObjectId(hex), encoded);
+  assert.equal(encoded, Buffer.from(bytes).toString("base64url"));
+  assert.equal(legacy.fromUUID(uuid), uuidEncoded);
+  assert.equal(legacy.toUUID(uuidEncoded), uuid);
+  return {
+    hex,
+    bytes,
+    encoded,
+    uuid,
+    uuidBytes,
+    uuidEncoded,
+    integer,
+    intEncoded,
+    big,
+    bigEncoded: oid64.fromBigInt(big),
+  };
 });
+type Input = (typeof inputs)[number];
+function sample(name: string, convert: (input: Input) => unknown): void {
+  let cursor = 0;
+  bench(name, () => convert(inputs[cursor++ & 1023]!));
+}
+function compare(name: string, convert: (encoder: Legacy, input: Input) => unknown): void {
+  summary(() =>
+    group(name, () => {
+      sample("5.2.1", (input) => convert(legacy, input));
+      sample("current", (input) => convert(oid64, input));
+    }),
+  );
+}
+
+compare("ObjectId: hex -> encoded", (e, i) => e.fromObjectId(i.hex));
+compare("ObjectId: encoded -> hex", (e, i) => e.toObjectId(i.encoded));
+compare("ObjectId: bytes -> encoded", (e, i) => e.fromBinObjectId(i.bytes));
+compare("ObjectId: encoded -> bytes", (e, i) => e.toBinObjectId(i.encoded));
+compare("UUID: dashed -> encoded", (e, i) => e.fromUUID(i.uuid));
+compare("UUID: encoded -> dashed", (e, i) => e.toUUID(i.uuidEncoded));
+compare("UUID: bytes -> encoded", (e, i) => e.fromBinUUID(i.uuidBytes));
+compare("UUID: encoded -> bytes", (e, i) => e.toBinUUID(i.uuidEncoded));
+compare("number: encode below 2^31", (e, i) => e.fromInt(i.integer));
+compare("number: decode below 2^31", (e, i) => e.toInt(i.intEncoded));
+
+summary(() =>
+  group("ObjectId: hex -> encoded, native baseline (no strict validation)", () => {
+    sample("current", (i) => oid64.fromObjectId(i.hex));
+    sample("Buffer", (i) => Buffer.from(i.hex, "hex").toString("base64url"));
+  }),
+);
+for (const size of [12, 16]) {
+  const out = new Uint8Array(size);
+  summary(() =>
+    group(`${size}-byte decode: allocation vs buffer reuse`, () => {
+      sample("new buffer", (i) =>
+        size === 12 ? oid64.toBinObjectId(i.encoded) : oid64.toBinUUID(i.uuidEncoded),
+      );
+      sample("reused buffer", (i) =>
+        size === 12 ? oid64.toBinObjectId(i.encoded, out) : oid64.toBinUUID(i.uuidEncoded, out),
+      );
+    }),
+  );
+}
+group("Safe integers and bigints", () => {
+  sample("fromInt (large safe integer)", (i) => oid64.fromInt(2 ** 52 + i.integer));
+  sample("fromBigInt (up to 96 bits)", (i) => oid64.fromBigInt(i.big));
+  sample("toBigInt (up to 96 bits)", (i) => oid64.toBigInt(i.bigEncoded));
+});
+summary(() =>
+  group("Default encoder construction", () => {
+    bench("5.2.1", () => new legacyModule.Encoder());
+    bench("current", () => new Encoder());
+  }),
+);
 
 await run();
