@@ -22,7 +22,7 @@ Complete rewrite. The wire format is unchanged: every string produced by 5.x dec
 
 ### Changed
 
-- **Breaking:** the package is ESM-only and requires Node 20+ or Bun 1+. Node 20.19+ / 22.12+ can `require()` it as well.
+- **Breaking:** the package is ESM-only and requires Node 24+ or Bun 1+. `require()` works as well, Node 24 loads ES modules natively.
 - **Breaking:** `fromInt` now throws for negative numbers, non-integers, `NaN` and values above `Number.MAX_SAFE_INTEGER`. Previously it silently produced wrong results for anything at or above 2^31.
 - **Breaking:** `fromInt(0)` returns `"A"` instead of an empty string. `toInt("")` throws instead of returning `0`.
 - **Breaking:** `toInt` throws for inputs longer than 9 characters or decoding to a value above `Number.MAX_SAFE_INTEGER`. Previously anything above 2^31 overflowed silently.

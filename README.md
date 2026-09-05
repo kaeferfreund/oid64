@@ -22,7 +22,7 @@ Use it for shorter URLs, share links, QR codes, slugs, cache keys and log lines.
 - **Fast.** Flat typed-array lookup tables and no per-call allocations except the result. About twice as fast as `Buffer.from(hex, "hex").toString("base64url")` on Node.
 - **Compatible with standard base64url.** Encoded ObjectIds are byte-for-byte what `Buffer#toString("base64url")` produces, so other languages can decode them with their standard library.
 - **Tiny.** One file, no dependencies, about 2.5 kB min+gzip. ESM with full TypeScript declarations.
-- **Works everywhere.** Node 20+, Bun, Deno, browsers, edge runtimes. Uses only `String`, `Uint8Array` and `BigInt`.
+- **Works everywhere.** Node 24+, Bun, Deno, browsers, edge runtimes. Uses only `String`, `Uint8Array` and `BigInt`.
 
 ## Install
 
@@ -175,7 +175,7 @@ Not without losing information. 96 bits need at least 16 characters from a 64-ch
 
 The wire format is unchanged. Every string encoded by 5.x decodes identically in 6.x.
 
-- The package is ESM-only. Node 20.19+ and 22.12+ can still `require()` it.
+- The package is ESM-only and requires Node 24+. `require()` still works, Node 24 loads ES modules natively.
 - Invalid input throws `Oid64Error` instead of returning nonsense.
 - `fromInt` and `toInt` are correct for the full safe-integer range; 5.x silently overflowed at 2^31.
 - `fromInt(0)` returns `"A"` instead of `""`.
