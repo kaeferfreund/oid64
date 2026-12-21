@@ -220,7 +220,7 @@ bun test           # tests only
 bun run bench:node # Node benchmarks
 ```
 
-CI uses the Bun version in `packageManager` and Node 24. Package checks install a temporary npm archive, exercise ESM and `require()`, and compile a TypeScript consumer without Bun ambient types. Run `bun run build && bun run test:package` to repeat that check alone.
+CI uses Bun 1.5.0, pinned in `packageManager`, and Node 24. Package checks install a temporary npm archive, exercise ESM and `require()`, and compile a TypeScript consumer without Bun ambient types. Run `bun run build && bun run test:package` to repeat that check alone.
 
 Releases are published to npm with provenance when a version-matching `v*.*.*` tag is pushed. The release workflow runs the full check once before publishing. Local `npm publish` runs the same check through `prepublishOnly`.
 
