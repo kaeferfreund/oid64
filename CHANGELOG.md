@@ -3,6 +3,12 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- Development, CI and release use Bun 1.5.0 (`packageManager`) and its type definitions. The runtime requirements are unchanged: Node 24+ or Bun 1+.
+
 ## [6.1.0] - 2026-09-05
 
 Lower per-instance memory use, safer binary decoding, and reproducible performance measurements. Public method signatures and valid encoded outputs are unchanged from 6.0.0. The package remains dependency-free at runtime and requires Node 24+ or Bun.
