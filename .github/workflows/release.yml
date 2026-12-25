@@ -19,11 +19,11 @@ jobs:
     name: Publish to npm
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
@@ -40,6 +40,6 @@ jobs:
         run: node scripts/release-notes.mjs > "$RUNNER_TEMP/release-notes.md"
       # check includes the package smoke test; avoid repeating prepublishOnly.
       - run: npm publish --ignore-scripts --provenance --access public
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           body_path: ${{ runner.temp }}/release-notes.md
